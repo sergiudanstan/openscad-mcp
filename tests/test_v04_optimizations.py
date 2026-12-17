@@ -340,6 +340,40 @@ class TestPreview:
         out = await tools("openscad_preview")(filename="r.scad", render=True, width=160, height=120)
         assert len(_images(out)) == 1
 
+    async def test_render_true_with_custom_camera_on_2021(self, tools):
+        """The reported failure: render=true with a camera gave rc=1 and the usage text."""
+        await make(tools, "cam.scad", "cube(10);")
+        out = await tools("openscad_preview")(filename="cam.scad", camera="20,30,20,62,0,235,250",
+                                              render=True, width=160, height=120)
+        assert len(_images(out)) == 1 and _meta(out)["images"][0]["view"] == "custom"
+
+    @pytest.mark.parametrize("show_edges", [False, True])
+    async def test_render_flag_never_takes_the_input_path(self, tmp_path, show_edges):
+        """2021.01 reads `--render <next token>` as the flag's value unless the token starts with '-'.
+
+        Checks the argv itself, so it holds without an OpenSCAD binary.
+        """
+        from conftest import make_tools
+
+        client = OpenSCADClient(workspace=tmp_path, libraries=tmp_path / "libs", cache_dir=tmp_path / "c")
+        client.binary, client._probed = "openscad", True
+        (tmp_path / "m.scad").write_text("cube(1);")
+        calls = []
+
+        async def fake_run(args, timeout=None):
+            calls.append(list(args))
+            Path(args[args.index("-o") + 1]).write_bytes(b"\x89PNG\r\n\x1a\n")
+            return 0, "", ""
+
+        with patch.object(client, "run", fake_run):
+            await make_tools(client)("openscad_preview")(
+                filename="m.scad", camera="20,30,20,62,0,235,250", render=True, show_edges=show_edges,
+                parameters={"size": 2}, return_image=False)
+        [args] = calls
+        i = args.index("--render")
+        assert i + 1 < len(args) and args[i + 1].startswith("-"), args
+        assert args[-1] == str(tmp_path / "m.scad")
+
     async def test_errors_return_no_images_and_view_sizes(self, tools):
         await make(tools, "bad.scad", 'cube(1);\nassert(false, "nope");\n')
         out = await tools("openscad_preview")(filename="bad.scad", views=["isometric", "top"])
