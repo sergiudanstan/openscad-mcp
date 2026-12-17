@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `openscad_export` took the format only from `output_format` (default `stl`), so
+  `output_filename="part.off"` got binary STL bytes. Without `output_format` the format now comes from
+  the filename's extension (`stl` when neither is given); a filename whose extension contradicts
+  `output_format` is refused, since OpenSCAD picks the format by extension.
+
 ### Changed
 - `OpenSCADClient.run()` takes the input file as `src` and places it right after the binary, so no
   option can take it as its value (on OpenSCAD 2021.01 `--render` reads the next token unless it

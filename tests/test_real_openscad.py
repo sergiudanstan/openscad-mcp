@@ -70,6 +70,20 @@ class TestRealOpenSCAD:
         assert "Unsupported format" in result["error"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("name", "fmt", "magic"), [("b.off", "off", b"OFF"), ("b.stl", "stl", b"OpenSCAD")])
+    async def test_export_format_follows_output_filename(self, tools, name, fmt, magic) -> None:
+        """Without output_format the extension decides; it used to write STL into b.off."""
+        await tools("openscad_create")(filename="b.scad", code="cube(1);")
+        result = await tools("openscad_export")(filename="b.scad", output_filename=name)
+        assert result["format"] == fmt and Path(result["path"]).read_bytes().startswith(magic)
+
+    @pytest.mark.asyncio
+    async def test_export_rejects_format_that_contradicts_filename(self, tools, tool_error) -> None:
+        await tools("openscad_create")(filename="b.scad", code="cube(1);")
+        result = await tool_error(tools("openscad_export")(filename="b.scad", output_format="off", output_filename="b.stl"))
+        assert "must end in '.off'" in result["error"]
+
+    @pytest.mark.asyncio
     async def test_get_info_reports_geometry(self, tools) -> None:
         await tools("openscad_create")(filename="i.scad", code="cube(2);")
         result = (await tools("openscad_get_info")(filename="i.scad"))
