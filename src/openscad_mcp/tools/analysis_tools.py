@@ -52,7 +52,7 @@ async def _measure_2d(client: OpenSCADClient, filename: str, parameters: Params,
     svg = client.scratch_dir() / f"m2d_{secrets.token_hex(8)}.svg"
     try:
         rc, stdout, stderr = await client.run(
-            ["-o", str(svg), *diagnostics.define_args(parameters), str(src)], timeout=timeout
+            ["-o", str(svg), *diagnostics.define_args(parameters)], timeout=timeout, src=src
         )
         if rc != 0 or not svg.is_file():
             fail("2D export for measurement failed", **failure_info(stderr + stdout))

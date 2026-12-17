@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `OpenSCADClient.run()` takes the input file as `src` and places it right after the binary, so no
+  option can take it as its value (on OpenSCAD 2021.01 `--render` reads the next token unless it
+  starts with `-`). Every command builder used to place the path itself; export, animation and the
+  mesh render put it straight after their extra options.
+
 ## [0.4.0] - 2026-11-26
 
 ### Changed

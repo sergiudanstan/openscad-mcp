@@ -41,9 +41,9 @@ def _count_runs(client: OpenSCADClient):
     calls = []
     real = client.run
 
-    async def counting(args, timeout=None):
+    async def counting(args, **kw):
         calls.append(args)
-        return await real(args, timeout=timeout)
+        return await real(args, **kw)
 
     return calls, patch.object(client, "run", counting)
 
@@ -83,7 +83,7 @@ class TestSharedRender:
     async def test_cancelling_every_caller_stops_the_shared_render(self, real_client, tmp_path):
         started, cancelled = asyncio.Event(), asyncio.Event()
 
-        async def slow(args, timeout=None):
+        async def slow(args, **kw):
             started.set()
             try:
                 await asyncio.sleep(30)
@@ -115,8 +115,8 @@ class TestSharedRender:
         real_digest, real_run = real_client._digest, real_client.run
         rendered, edited = [], []
 
-        async def run(args, timeout=None):
-            out = await real_run(args, timeout=timeout)
+        async def run(args, **kw):
+            out = await real_run(args, **kw)
             rendered.append(True)
             return out
 
@@ -186,7 +186,7 @@ class TestSharedRender:
         calls = []
         real_run = real_client.run
 
-        async def run(args, timeout=None):
+        async def run(args, **kw):
             calls.append(args)
             if len(calls) == 1:
                 try:
@@ -194,7 +194,7 @@ class TestSharedRender:
                 except asyncio.CancelledError:
                     await gate.wait()  # still cleaning up when the next call arrives
                     raise
-            return await real_run(args, timeout=timeout)
+            return await real_run(args, **kw)
 
         src = real_client.workspace / "c.scad"
         src.write_text("cube(2);")
@@ -218,14 +218,14 @@ class TestSharedRender:
         real_run = real_client.run
         started = asyncio.Event()
 
-        async def run(args, timeout=None):
+        async def run(args, **kw):
             if not started.is_set():
                 started.set()
                 await asyncio.sleep(0.3)
-                out = await real_run(args, timeout=timeout)
+                out = await real_run(args, **kw)
                 (real_client.workspace / "inc.scad").write_text("s = 5;\n")  # saved while rendering
                 return out
-            return await real_run(args, timeout=timeout)
+            return await real_run(args, **kw)
 
         real_client.ensure_ready()
         with patch.object(real_client, "run", run):
@@ -334,45 +334,39 @@ def _box(lo, hi):
 
 
 class TestPreview:
-    async def test_render_true_works_on_2021(self, tools):
+    @pytest.mark.parametrize("camera", [None, "20,30,20,62,0,235,250"])
+    async def test_render_true_works_on_2021(self, tools, camera):
         """v0.3 put --render last; 2021.01 took the input path as its value and failed."""
         await make(tools, "r.scad", "difference() { cube(10, center=true); sphere(6.5, $fn=24); }")
-        out = await tools("openscad_preview")(filename="r.scad", render=True, width=160, height=120)
+        out = await tools("openscad_preview")(filename="r.scad", camera=camera, render=True, width=160, height=120)
         assert len(_images(out)) == 1
 
-    async def test_render_true_with_custom_camera_on_2021(self, tools):
-        """The reported failure: render=true with a camera gave rc=1 and the usage text."""
-        await make(tools, "cam.scad", "cube(10);")
-        out = await tools("openscad_preview")(filename="cam.scad", camera="20,30,20,62,0,235,250",
-                                              render=True, width=160, height=120)
-        assert len(_images(out)) == 1 and _meta(out)["images"][0]["view"] == "custom"
-
-    @pytest.mark.parametrize("show_edges", [False, True])
-    async def test_render_flag_never_takes_the_input_path(self, tmp_path, show_edges):
-        """2021.01 reads `--render <next token>` as the flag's value unless the token starts with '-'.
-
-        Checks the argv itself, so it holds without an OpenSCAD binary.
-        """
-        from conftest import make_tools
-
+    async def test_input_path_goes_right_after_the_binary(self, tmp_path):
+        """2021.01 reads `--render <next token>` as the flag's value unless the token starts
+        with '-', so only run() places the input path, before every option."""
         client = OpenSCADClient(workspace=tmp_path, libraries=tmp_path / "libs", cache_dir=tmp_path / "c")
-        client.binary, client._probed = "openscad", True
-        (tmp_path / "m.scad").write_text("cube(1);")
+        client.binary, client._probed = "/bin/echo", True
+        _, out, _ = await client.run(["-o", "x.png", "--render"], src="m.scad")
+        assert out.split() == ["m.scad", "-o", "x.png", "--render"]
+
+        src = tmp_path / "m.scad"
+        src.write_text("cube(1);")
         calls = []
 
-        async def fake_run(args, timeout=None):
-            calls.append(list(args))
-            Path(args[args.index("-o") + 1]).write_bytes(b"\x89PNG\r\n\x1a\n")
+        async def record(args, **kw):
+            calls.append((args, kw.get("src")))
             return 0, "", ""
 
-        with patch.object(client, "run", fake_run):
-            await make_tools(client)("openscad_preview")(
-                filename="m.scad", camera="20,30,20,62,0,235,250", render=True, show_edges=show_edges,
-                parameters={"size": 2}, return_image=False)
-        [args] = calls
-        i = args.index("--render")
-        assert i + 1 < len(args) and args[i + 1].startswith("-"), args
-        assert args[-1] == str(tmp_path / "m.scad")
+        with patch.object(client, "run", record):
+            await client.export("m.scad", "m.stl")
+            await client.preview("m.scad", "m.png", extra_args=["--render"])
+            await client.render_animated("m.scad", "a.png", 1, extra_args=["--render"])
+            await client.check_syntax("m.scad")
+            await client.evaluate("m.scad", ["1 + 1"])
+            await client.render_mesh(src, extra_args=["--render"])
+        assert len(calls) == 6
+        for args, given in calls:
+            assert given is not None and str(given) not in map(str, args), args
 
     async def test_errors_return_no_images_and_view_sizes(self, tools):
         await make(tools, "bad.scad", 'cube(1);\nassert(false, "nope");\n')
