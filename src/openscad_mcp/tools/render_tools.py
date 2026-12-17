@@ -53,7 +53,7 @@ def register_render_tools(mcp: MCPServer) -> None:
     async def openscad_export(
         ctx: Context,
         filename: str,
-        output_format: str = "stl",
+        output_format: str | None = None,
         output_filename: str | None = None,
         parameters: Params = None,
         timeout: float | None = None,
@@ -62,18 +62,23 @@ def register_render_tools(mcp: MCPServer) -> None:
 
         Args:
             filename: Path to the .scad file (relative to workspace).
-            output_format: Output format (file extension).
+            output_format: Output format (file extension). If None, taken from output_filename's
+                extension, else stl.
             output_filename: Output filename. If None, derived from filename with new extension.
+                Its extension must match output_format: OpenSCAD picks the format by extension.
             parameters: Variable overrides, typed: {"size": 10, "label": "A", "holes": [1, 2], "solid": true}.
                 Strings that are numbers/vectors/booleans pass through as written.
             timeout: Seconds before the render is aborted (default OPENSCAD_MCP_TIMEOUT, 300).
         """
         client = await get_client(ctx)
-        fmt = output_format.lower().lstrip(".")
+        ext = Path(output_filename).suffix.lower().lstrip(".") if output_filename else ""
+        fmt = (output_format or ext or "stl").lower().lstrip(".")
         if fmt not in SUPPORTED_EXPORT_FORMATS:
             fail(f"Unsupported format '{fmt}'. Choose from: {', '.join(sorted(SUPPORTED_EXPORT_FORMATS))}")
         if output_filename is None:
             output_filename = str(Path(filename).with_suffix(f".{fmt}"))
+        elif ext != fmt:
+            fail(f"output_filename must end in '.{fmt}', got '{Path(output_filename).name}'")
         src = client.resolve_path(filename)
         if not src.is_file():
             fail(f"File not found: {filename}")
