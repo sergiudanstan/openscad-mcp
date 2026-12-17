@@ -260,8 +260,14 @@ class OpenSCADClient:
         self,
         args: list[str],
         timeout: float | None = None,
+        src: Path | str | None = None,
     ) -> tuple[int, str, str]:
         """Run openscad with the given arguments; returns (rc, stdout, stderr).
+
+        The input file `src` goes right after the binary, never in `args`: on
+        OpenSCAD 2021.01 "--render" takes an optional value and reads the next
+        token as that value unless it starts with '-', so a path placed after
+        it would be swallowed and OpenSCAD would print its usage text.
 
         Concurrency is capped (OPENSCAD_MCP_JOBS) so parallel renders do not
         thrash the machine. CGAL cache chatter is removed from stderr.
@@ -269,7 +275,7 @@ class OpenSCADClient:
         if self.binary is None or not self._probed:
             await asyncio.to_thread(self.ensure_ready)
         timeout = timeout or RENDER_TIMEOUT
-        cmd = [self.binary, *args]
+        cmd = [self.binary, *([str(src)] if src else []), *args]
         logger.debug("Running: %s", " ".join(map(str, cmd)))
 
         env = os.environ.copy()
@@ -489,11 +495,11 @@ class OpenSCADClient:
             args += ["--export-format", "binstl"]
         if self.features.summary_file:
             args += ["--summary-file", str(summary_file)]
-        args += self.features.manifold_args + diagnostics.define_args(parameters) + extra + [str(src)]
+        args += self.features.manifold_args + diagnostics.define_args(parameters) + extra
         started = time.time()
         keep = False
         try:
-            rc, stdout, stderr = await self.run(args, timeout=timeout)
+            rc, stdout, stderr = await self.run(args, timeout=timeout, src=src)
             output = diagnostics.strip_noise(stderr + stdout)
             diag = diagnostics.parse_output(stderr + stdout)
             dimension = diag["stats"].get("dimension")
@@ -667,8 +673,7 @@ class OpenSCADClient:
         args += self.features.manifold_args + diagnostics.define_args(parameters)
         if extra_args:
             args.extend(extra_args)
-        args.append(str(src))
-        return await self.run(args, timeout=timeout)
+        return await self.run(args, timeout=timeout, src=src)
 
     async def preview(
         self,
@@ -687,8 +692,6 @@ class OpenSCADClient:
         src = src_path or self.resolve_path(scad_file)
         dst = self.resolve_path(output_png)
         dst.parent.mkdir(parents=True, exist_ok=True)
-        # Extra options go first: on 2021.01 "--render" takes an optional value and
-        # would swallow the input path if it came last.
         args = ["-o", str(dst), *(extra_args or []),
                 "--imgsize", f"{imgsize[0]},{imgsize[1]}", "--autocenter", "--viewall"]
         if camera:
@@ -698,8 +701,7 @@ class OpenSCADClient:
         if projection:
             args.extend(["--projection", projection])
         args += diagnostics.define_args(parameters)
-        args.append(str(src))
-        return await self.run(args, timeout=timeout)
+        return await self.run(args, timeout=timeout, src=src)
 
     async def check_syntax(
         self, scad_file: str, parameters: dict[str, Any] | None = None
@@ -711,7 +713,7 @@ class OpenSCADClient:
         with tempfile.TemporaryDirectory() as tmp:
             echo_file = Path(tmp) / "check.echo"
             rc, stdout, stderr = await self.run(
-                ["-o", str(echo_file), *diagnostics.define_args(parameters), str(src)], timeout=60
+                ["-o", str(echo_file), *diagnostics.define_args(parameters)], timeout=60, src=src
             )
             if echo_file.exists():
                 stderr = echo_file.read_text(errors="replace") + stderr
@@ -740,7 +742,7 @@ class OpenSCADClient:
             with tempfile.TemporaryDirectory() as tmp:
                 echo_file = Path(tmp) / "eval.echo"
                 rc, stdout, stderr = await self.run(
-                    ["-o", str(echo_file), *diagnostics.define_args(parameters), str(wrapper)], timeout=60
+                    ["-o", str(echo_file), *diagnostics.define_args(parameters)], timeout=60, src=wrapper
                 )
                 text = (echo_file.read_text(errors="replace") if echo_file.exists() else "") + stderr
         finally:
@@ -784,9 +786,8 @@ class OpenSCADClient:
                 "--viewall",
                 "-D", f"$t={i / num_frames!r}",
                 *(extra_args or []),
-                str(src),
             ]
-            return await self.run(args, timeout=timeout)
+            return await self.run(args, timeout=timeout, src=src)
 
         results = await asyncio.gather(*(frame(i) for i in range(num_frames)))
         for res in results:
