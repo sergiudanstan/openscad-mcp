@@ -17,7 +17,9 @@ pinned: false
 
 An MCP (Model Context Protocol) server that lets AI assistants like Claude create, edit, render, and export 3D models using [OpenSCAD](https://openscad.org/).
 
-![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) [![Release](https://img.shields.io/github/v/release/sergiudanstan/openscad-mcp)](https://github.com/sergiudanstan/openscad-mcp/releases/latest)
+
+[Install](#quick-start) · [Tool reference](#available-tools) · [Examples](#examples) · [Configuration](#configuration) · [Security](SECURITY.md) · [Releases](https://github.com/sergiudanstan/openscad-mcp/releases)
 
 ## What It Does
 
@@ -45,6 +47,20 @@ each call renders it again until the file is found; the result's warnings say wh
 Results are kept small for the model reading them: repeated warnings are merged into one entry with a
 line list, echo output is capped at 10 lines (200 in `openscad_check_syntax`; the first and last half
 are kept), and multi-view previews use 512×384 tiles unless a size is given.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[MCP client] --> B[Server / tool handlers]
+    B --> C[Workspace and OpenSCAD CLI]
+    C --> D[Render and mesh cache]
+    D --> E[Python geometry analysis]
+    E --> F[Structured results]
+    C --> G[Preview images and exports]
+```
+
+The MCP server orchestrates the local OpenSCAD process; it is not itself a CAD kernel. Geometric measurements and reports assist design review, not certification or physical part validation.
 
 ## Available Tools
 
@@ -158,8 +174,8 @@ openscad-mcp/
 
 ## Security
 
-- **No shell injection** — uses `subprocess_exec` (argument list, not shell string)
-- **Path traversal protection** — file names passed to the tools are confined to the workspace directory
+- **Argument-vector invocation** — uses `subprocess_exec` rather than interpolated shell commands
+- **Workspace path checks** — tool filename arguments are confined to the workspace; this is not an OS sandbox for OpenSCAD or its model-language file references. Render only trusted models and libraries.
 - **No credentials or API keys** — runs locally and makes no outgoing network calls
 - **HTTP mode is unauthenticated** — with `MCP_TRANSPORT=streamable-http` or `sse` the server listens on `0.0.0.0` with host validation disabled; see [SECURITY.md](SECURITY.md) before exposing it
 
@@ -177,6 +193,8 @@ openscad-mcp/
 | `OPENSCAD_MCP_BACKEND` | auto | Set `cgal` to disable Manifold on builds that have it |
 
 ## Running Tests
+
+Full integration tests need OpenSCAD and a working offscreen OpenGL context (Linux CI uses `xvfb-run`). On a restricted macOS runner the preview/PNG cases may fail if OpenGL context creation is denied; record this separately from geometry and protocol tests.
 
 ```bash
 pip install -e ".[dev]"
