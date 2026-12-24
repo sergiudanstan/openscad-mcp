@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-24
+
 ### Fixed
 - `openscad_export` took the format only from `output_format` (default `stl`), so
   `output_filename="part.off"` got binary STL bytes. Without `output_format` the format now comes from
@@ -13,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   `output_format` is refused, since OpenSCAD picks the format by extension.
 
 ### Changed
+- Documented the MCP/CLI/cache architecture, release navigation, and the limits of workspace path checks and preview test environments.
+- Updated the pinned setup-uv CI action to v10.4.2.
 - `OpenSCADClient.run()` takes the input file as `src` and places it right after the binary, so no
   option can take it as its value (on OpenSCAD 2021.01 `--render` reads the next token unless it
   starts with `-`). Every command builder used to place the path itself; export, animation and the
