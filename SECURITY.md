@@ -9,7 +9,7 @@ or `sse`), which is how the included `Dockerfile` and `render.yaml` deploy it.
 
 | Version | Supported |
 |---|---|
-| 0.2.x | Current |
+| 0.5.x | Current |
 
 Single maintainer; only the latest release receives fixes.
 
@@ -45,8 +45,9 @@ prompt injection in content it reads. What the tools can do with them:
   arguments. The caller does, however, control the **content of the `.scad` file that
   OpenSCAD then evaluates**. OpenSCAD has no command-execution feature, but a model can read
   other files on the machine (`import()`, `surface()`, `include`/`use` of paths outside the
-  workspace) and consume CPU and memory. Renders are killed after 60 s (animations after
-  5 s per frame; the frame count is caller-chosen). There is no memory limit.
+  workspace) and consume CPU and memory. Each OpenSCAD run is killed after
+  300 s by default (`OPENSCAD_MCP_TIMEOUT`), but most tools let the caller pass another `timeout`.
+  An animation is one run per frame, up to 720 frames. There is no memory limit.
 - **Network.** The server makes no outgoing network calls.
 - **HTTP mode has no authentication.** With `streamable-http` or `sse` the server listens on
   `0.0.0.0` (override with `MCP_HOST`) and `__main__.py` switches off the MCP SDK's
@@ -84,7 +85,7 @@ Dependabot. Releases attach a source archive and a CycloneDX SBOM of the locked 
 dependencies, both with Sigstore build provenance:
 
 ```
-gh attestation verify openscad-mcp-v0.2.0.tar.gz --repo sergiudanstan/openscad-mcp
+gh attestation verify openscad-mcp-v0.5.0.tar.gz --repo sergiudanstan/openscad-mcp
 ```
 
 The `Dockerfile` installs OpenSCAD and Xvfb from the Debian package repository and runs the

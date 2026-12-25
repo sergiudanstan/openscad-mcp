@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Added
 - `OPENSCAD_MCP_EXPORT_ARGS`: extra OpenSCAD options for non-STL exports, for example
   `--enable=lazy-union` to keep top-level objects separate in a 3MF. Only `--enable=<feature>` and
@@ -20,6 +22,7 @@ All notable changes to this project are documented here. The format follows
   - `OPENSCAD_MCP_BACKEND=cgal` had no effect, since those builds use Manifold unless told otherwise.
 - `openscad_section` could count parts that touch along an edge as one region, depending on the order of
   the mesh triangles (the area was right).
+- SECURITY.md stated old render time limits and listed 0.2.x as the supported version.
 
 ## [0.4.1] - 2026-12-24
 
@@ -157,5 +160,6 @@ Render blueprint included).
   (`pip-audit` reported 60 findings across 8 packages, including `starlette`, `cryptography`,
   `anyio`, `certifi`); the `mcp` SDK stays on 1.x as declared.
 
-[Unreleased]: https://github.com/sergiudanstan/openscad-mcp/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/sergiudanstan/openscad-mcp/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/sergiudanstan/openscad-mcp/releases/tag/v0.5.0
 [0.2.0]: https://github.com/sergiudanstan/openscad-mcp/releases/tag/v0.2.0
