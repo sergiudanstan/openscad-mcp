@@ -13,6 +13,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         openscad \
         xvfb \
+        xauth \
         ca-certificates \
         libgl1 \
         libegl1 \

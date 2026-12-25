@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Docker image: `openscad_preview` crashed because `xvfb-run` needs `xauth`, which was not installed.
+
+### Changed
+- Docker image uses Python 3.13.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
