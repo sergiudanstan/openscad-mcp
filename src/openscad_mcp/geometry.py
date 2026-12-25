@@ -460,28 +460,32 @@ def section(tris: list[Tri], axis: str, offset: float) -> dict | None:
     loops: list[list[tuple[float, float]]] = []
     regions = open_chains = 0
     for start in range(len(segs)):
-        if used[start]:
-            continue
-        pts: list[tuple[float, float]] = []
-        cur = start
-        while True:
+        path: list[int] = []
+        at: dict = {}  # edge crossed -> position in path of the segment that starts there
+        cur = None if used[start] else start
+        while cur is not None:
             used[cur] = True
-            pts.append(segs[cur][2])
-            cands = by_entry.get(segs[cur][1], ())
-            nxt = next((c for c in cands if not used[c]), None)
-            if nxt is None:
-                closed = start in cands
-                break
-            cur = nxt
-        if not closed:
-            pts.append(segs[cur][3])
+            at[segs[cur][0]] = len(path)
+            path.append(cur)
+            node = segs[cur][1]
+            if node in at:
+                # Back at an edge of this path: cut that loop off, so parts that
+                # only touch along an edge stay separate whatever the triangle order.
+                loop = path[at[node]:]
+                del path[at[node]:]
+                for c in loop:
+                    del at[segs[c][0]]
+                pts = [segs[c][2] for c in loop]
+                if len(pts) >= 3:
+                    loop2 = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+                                for i in range(len(pts)))
+                    if loop2 * math.copysign(1.0, area2) / 2 > 1e-12 * scale * scale:  # wound like the outer boundary
+                        regions += 1
+                loops.append(pts)
+            cur = next((c for c in by_entry.get(node, ()) if not used[c]), None)
+        if path:
+            loops.append([segs[c][2] for c in path] + [segs[path[-1]][3]])
             open_chains += 1
-        elif len(pts) >= 3:
-            loop2 = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
-                        for i in range(len(pts)))
-            if loop2 * math.copysign(1.0, area2) / 2 > 1e-12 * scale * scale:  # wound like the outer boundary
-                regions += 1
-        loops.append(pts)
     return {
         "area": abs(area2) / 2,
         "bbox_2d": {

@@ -8,6 +8,7 @@ moves), so a path that does nothing cannot pass.
 import asyncio
 import json
 import os
+import random
 import subprocess
 import sys
 import time
@@ -238,13 +239,22 @@ class TestSharedRender:
 
 
 class TestSection:
-    async def test_non_manifold_mesh_still_gets_a_section(self, tools):
+    async def test_non_manifold_mesh_still_gets_a_section(self, tools, monkeypatch):
         """v0.3 reported 'The plane does not cut the model' here (CGAL refused the mesh)."""
+        monkeypatch.setenv("OPENSCAD_MCP_BACKEND", "cgal")  # Manifold repairs such meshes
         await make(tools, "teeth.scad", "cylinder(r=10, h=4, $fn=32);\n"
                    "for (a = [0:90:270]) rotate(a) translate([11.5, 0, 0]) cylinder(r=1.5, h=4, $fn=16);")
         meta = _meta(await tools("openscad_section")(filename="teeth.scad", offset=2, return_image=False))
         assert meta["regions"] == 5 and meta["area"] > 300
         assert not (await tools("openscad_measure")(filename="teeth.scad"))["watertight"]
+
+    def test_regions_touching_along_an_edge_do_not_depend_on_triangle_order(self):
+        tris = [*_box((0, 0, 0), (10, 10, 5)), *_box((10, 10, 0), (20, 20, 5))]
+        for seed in range(30):
+            random.Random(seed).shuffle(tris)
+            cut = geometry.section(tris, "z", 2)
+            assert (cut["regions"], len(cut["loops"]), cut["open_chains"]) == (2, 2, 0)
+            assert cut["area"] == pytest.approx(200)
 
     async def test_faces_holes_islands_and_axes(self, tools):
         await make(tools, "island.scad", "difference() { cube([30, 30, 10]); translate([5, 5, -1]) cube([20, 20, 12]); }\n"
@@ -279,8 +289,9 @@ class TestSection:
 
 
 class TestInterference:
-    async def test_non_manifold_part_falls_back_to_ray_sampling(self, tools):
+    async def test_non_manifold_part_falls_back_to_ray_sampling(self, tools, monkeypatch):
         """v0.3 answered 'touching_or_near', volume 0, for this overlapping pair."""
+        monkeypatch.setenv("OPENSCAD_MCP_BACKEND", "cgal")  # Manifold repairs such meshes
         await make(tools, "edges.scad", EDGE_CUBES)
         await make(tools, "block.scad", BLOCK)
         hit = await tools("openscad_interference")(file_a="edges.scad", file_b="block.scad")
@@ -292,8 +303,9 @@ class TestInterference:
         moved = await tools("openscad_interference")(file_a="edges.scad", file_b="block.scad")
         assert moved["interference_volume"] == pytest.approx(8, rel=1e-6)
 
-    async def test_thin_pins_through_a_non_manifold_plate_are_found(self, tools):
+    async def test_thin_pins_through_a_non_manifold_plate_are_found(self, tools, monkeypatch):
         """A 64-cell grid misses 0.4 mm pins; the fallback must refine before saying touching."""
+        monkeypatch.setenv("OPENSCAD_MCP_BACKEND", "cgal")  # Manifold repairs such meshes
         await make(tools, "plate.scad", "cube([100, 100, 5]); translate([100, 100, 5]) cube(1);")
         await make(tools, "pins.scad", "translate([20.3, 33.3, -2]) cylinder(d=0.4, h=9, $fn=12);\n"
                    "translate([70.1, 60.6, -2]) cylinder(d=0.4, h=9, $fn=12);")
@@ -408,7 +420,10 @@ class TestCompactResults:
     async def test_check_syntax_reports_deprecations_without_a_console_dump(self, tools):
         await make(tools, "dep.scad", "assign(x = 1) cube(x);\n")
         res = await tools("openscad_check_syntax")(filename="dep.scad")
-        assert "stderr" not in res and any("DEPRECATED" in n for n in res["notes"])
+        assert "stderr" not in res
+        if any("unknown module 'assign'" in w["message"] for w in res.get("warnings", [])):
+            pytest.skip("this OpenSCAD removed assign()")
+        assert any("DEPRECATED" in n for n in res["notes"])
         assert res["errors"] == [] and res["passed"]
 
     async def test_large_examples_are_copied_not_inlined(self, tools):
