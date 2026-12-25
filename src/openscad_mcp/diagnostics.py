@@ -76,6 +76,8 @@ def parse_output(text: str) -> dict[str, Any]:
             stats["dimension"] = 3 if "3D" in line else 2
             continue
         severity = None
+        if line.startswith("ERROR: Current top level object is"):
+            line = line[7:]  # recent builds add the prefix; classify it as 2021.01's message
         if line.startswith("ERROR:"):
             severity, body = "error", line[6:].strip()
         elif line.startswith("WARNING:"):

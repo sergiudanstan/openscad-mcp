@@ -11,6 +11,16 @@ All notable changes to this project are documented here. The format follows
   `--enable=lazy-union` to keep top-level objects separate in a 3MF. Only `--enable=<feature>` and
   `-O <section/key=value>` are accepted. Proposed by @Clifdon (#20).
 
+### Fixed
+- Recent OpenSCAD development snapshots (checked with 2026.12.22):
+  - `openscad_measure` and the other mesh tools kept a cached result after a missing `include` file was
+    created, because the reworded warning was not recognised.
+  - `openscad_interference` failed instead of answering `touching_or_near` when the parts do not overlap.
+  - `openscad_get_info` returned no geometry statistics.
+  - `OPENSCAD_MCP_BACKEND=cgal` had no effect, since those builds use Manifold unless told otherwise.
+- `openscad_section` could count parts that touch along an edge as one region, depending on the order of
+  the mesh triangles (the area was right).
+
 ## [0.4.1] - 2026-12-24
 
 ### Fixed

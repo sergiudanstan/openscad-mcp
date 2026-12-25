@@ -81,7 +81,7 @@ class Features:
 
     @property
     def backend(self) -> str:
-        return "manifold" if self.manifold_args else "cgal"
+        return "manifold" if any("manifold" in a for a in self.manifold_args) else "cgal"
 
 
 @dataclass
@@ -203,7 +203,8 @@ class OpenSCADClient:
         elif re.search(r"--enable.*manifold", help_text, re.S):
             manifold = ["--enable=manifold"]
         if os.environ.get("OPENSCAD_MCP_BACKEND", "").lower() == "cgal":
-            manifold = []
+            # Builds with --backend default to Manifold, so CGAL must be asked for.
+            manifold = ["--backend=cgal"] if "--backend" in help_text else []
         return Features(
             version=parse_version(version_text),
             version_text=version_text or "unknown",
@@ -517,7 +518,7 @@ class OpenSCADClient:
         if self.features.export_format:
             args += ["--export-format", "binstl"]
         if self.features.summary_file:
-            args += ["--summary-file", str(summary_file)]
+            args += ["--summary", "all", "--summary-file", str(summary_file)]
         args += self.features.manifold_args + diagnostics.define_args(parameters) + extra
         started = time.time()
         keep = False
@@ -542,7 +543,7 @@ class OpenSCADClient:
             # include/use is only a warning and is absent from the -d output) or
             # a dependency changed while OpenSCAD was reading it.
             unresolved = any(
-                w["message"].startswith(("Can't open include file", "Can't open library"))
+                w["message"].startswith(("Can't open include file", "Can't find include file", "Can't open library"))
                 for w in diag["warnings"]
             )
             # Digest first, then look for edits: a file saved after OpenSCAD read it
