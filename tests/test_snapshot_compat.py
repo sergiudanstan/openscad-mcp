@@ -1,6 +1,7 @@
 """Behaviour of recent OpenSCAD snapshots, replayed so any installed version can run it."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -51,7 +52,7 @@ async def test_empty_intersection_means_no_interference(fake, monkeypatch, prefi
         (fake.workspace / name).write_text("cube(1);")
 
     async def run(args, timeout=None, src=None):
-        if "intersection()" in open(src).read():
+        if "intersection()" in Path(src).read_text():
             return 1, "", prefix + "Current top level object is empty."
         with open(args[args.index("-o") + 1], "w") as f:
             f.write(_stl(1))
