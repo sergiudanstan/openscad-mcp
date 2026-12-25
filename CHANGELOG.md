@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `OPENSCAD_MCP_EXPORT_ARGS`: extra OpenSCAD options for non-STL exports, for example
+  `--enable=lazy-union` to keep top-level objects separate in a 3MF. Only `--enable=<feature>` and
+  `-O <section/key=value>` are accepted. Proposed by @Clifdon (#20).
+
 ## [0.4.1] - 2026-12-24
 
 ### Fixed

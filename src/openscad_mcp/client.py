@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -39,6 +40,28 @@ PROBE_RETRY_S = 30.0
 SWEEP_EVERY_S = 60.0
 
 _VERSION_RE = re.compile(r"(\d{4})\.(\d{1,2})(?:\.(\d{1,2}))?")
+
+
+def export_args() -> list[str]:
+    """Extra options for non-STL exports, from OPENSCAD_MCP_EXPORT_ARGS.
+
+    Only `--enable=<feature>` and `-O <section/key=value>` are let through:
+    other OpenSCAD options can write elsewhere (-o) or run a command (-m).
+    """
+    try:
+        args = shlex.split(os.environ.get("OPENSCAD_MCP_EXPORT_ARGS", ""))
+    except ValueError as exc:
+        raise ValueError(f"OPENSCAD_MCP_EXPORT_ARGS: {exc}") from exc
+    rest = iter(args)
+    for arg in rest:
+        if re.fullmatch(r"--enable=[\w-]+", arg):
+            continue
+        if arg == "-O" and re.fullmatch(r"[\w-]+/[\w-]+=.*", next(rest, "")):
+            continue
+        raise ValueError(
+            f"OPENSCAD_MCP_EXPORT_ARGS: '{arg}' not accepted; use only --enable=<feature> and -O <section/key=value>"
+        )
+    return args
 
 
 def parse_version(text: str) -> tuple[int, ...]:
@@ -666,11 +689,13 @@ class OpenSCADClient:
         """Export a .scad file to the format given by the output extension."""
         src = self.resolve_path(scad_file)
         dst = self.resolve_path(output_file)
+        stl = dst.suffix.lower() == ".stl"
+        configured = [] if stl else export_args()
         dst.parent.mkdir(parents=True, exist_ok=True)
         args = ["-o", str(dst)]
-        if dst.suffix.lower() == ".stl" and self.features.export_format:
+        if stl and self.features.export_format:
             args += ["--export-format", "binstl"]
-        args += self.features.manifold_args + diagnostics.define_args(parameters)
+        args += self.features.manifold_args + configured + diagnostics.define_args(parameters)
         if extra_args:
             args.extend(extra_args)
         return await self.run(args, timeout=timeout, src=src)
