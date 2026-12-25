@@ -191,6 +191,7 @@ openscad-mcp/
 | `OPENSCAD_MCP_TIMEOUT` | `300` | Default render timeout in seconds (tools also take `timeout`) |
 | `OPENSCAD_MCP_JOBS` | CPUs − 1 | Maximum concurrent OpenSCAD processes |
 | `OPENSCAD_MCP_BACKEND` | auto | Set `cgal` to disable Manifold on builds that have it |
+| `OPENSCAD_MCP_EXPORT_ARGS` | none | Extra options for `openscad_export`, except STL (which shares its mesh with the analysis tools). Only `--enable=<feature>` and `-O <section/key=value>` are accepted, e.g. `--enable=lazy-union` keeps top-level objects separate in a 3MF on OpenSCAD builds that have that feature |
 
 ## Running Tests
 
